@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Secret Santa · Chi regala a chi?</title>
+<meta name="description" content="Estrazione del Secret Santa con una scena 3D natalizia: aggiungi i nomi, fai l'estrazione e manda a ognuno il suo regalo segreto su WhatsApp.">
+<meta name="theme-color" content="#050b1f">
+<meta property="og:title" content="Secret Santa · Chi regala a chi?">
+<meta property="og:description" content="Scarta il tuo regalo segreto: scopri a chi devi fare il regalo di Natale.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%2312392b' d='M32 4 12 28h8L8 46h16v10h16V46h16L44 28h8z'/%3E%3Ccircle cx='32' cy='6' r='5' fill='%23f3c969'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body data-view="org">
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<div id="caption" class="caption" role="status" aria-live="polite"></div>
+
+<main id="app">
+  <!-- ORGANIZZATORE: nomi e regole -->
+  <section class="panel side" id="pOrg" aria-labelledby="orgTitle">
+    <div class="scroll">
+      <p class="eyebrow">Natale <span id="year"></span></p>
+      <h1 id="orgTitle">Chi regala<br>a chi?</h1>
+      <p class="lead">Aggiungi i nomi, lancia l'estrazione e manda a ognuno il suo regalo segreto. Nessuno vedrà gli abbinamenti degli altri, nemmeno tu.</p>
+
+      <form id="addForm" class="addrow" autocomplete="off">
+        <label class="sr" for="inName">Nome del partecipante</label>
+        <input id="inName" maxlength="24" placeholder="Aggiungi un nome…" enterkeyhint="done" autocapitalize="words">
+        <button class="btn primary" type="submit">Aggiungi</button>
+      </form>
+      <ul id="people" class="chips" aria-label="Partecipanti"></ul>
+      <p id="count" class="hint"></p>
+
+      <details class="acc">
+        <summary>Dettagli dell'evento <small>facoltativo</small></summary>
+        <div class="fields">
+          <label>Nome del gruppo<input id="fE" maxlength="60" placeholder="Es. Natale con gli amici"></label>
+          <div class="two">
+            <label>Budget<input id="fB" maxlength="30" placeholder="Es. 25 €"></label>
+            <label>Scambio dei regali<input id="fD" maxlength="40" placeholder="Es. 24 dicembre"></label>
+          </div>
+          <label>Note<textarea id="fN" maxlength="200" rows="2" placeholder="Es. cena da Marco alle 20, niente cose da mangiare"></textarea></label>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Regole <small>facoltativo</small></summary>
+        <div class="fields">
+          <label class="switch">
+            <input type="checkbox" id="noMutual" checked>
+            <span><b>Evita gli scambi reciproci</b><small>Se A regala a B, B non regala ad A</small></span>
+          </label>
+          <p class="sub">Coppie che non devono uscire insieme</p>
+          <div class="pairrow">
+            <select id="exA" aria-label="Prima persona"></select>
+            <span>e</span>
+            <select id="exB" aria-label="Seconda persona"></select>
+            <button type="button" id="exAdd" class="btn ghost sm">Aggiungi</button>
+          </div>
+          <ul id="exList" class="exlist"></ul>
+        </div>
+      </details>
+    </div>
+    <div class="dock">
+      <p id="err" class="err" role="alert"></p>
+      <button id="btnDraw" class="btn cta" type="button" disabled>Fai l'estrazione</button>
+    </div>
+  </section>
+
+  <!-- ORGANIZZATORE: link da mandare -->
+  <section class="panel side hidden" id="pRes" aria-labelledby="resTitle">
+    <div class="scroll">
+      <p class="eyebrow">Estrazione fatta</p>
+      <h2 id="resTitle">Manda i biglietti</h2>
+      <p class="lead small">Ognuno riceve un link: lo apre, scarta il regalo e scopre a chi deve pensare. Gli abbinamenti non si vedono da nessuna parte.</p>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabP" aria-selected="true" aria-controls="tpP">Link personali</button>
+        <button role="tab" id="tabG" aria-selected="false" aria-controls="tpG">Un link per tutti</button>
+      </div>
+      <div id="tpP" role="tabpanel">
+        <ul id="links" class="links"></ul>
+        <p class="note">Il metodo più sicuro: un link diverso per ognuno, in chat privata. Se rifai l'estrazione i vecchi link non valgono più.</p>
+      </div>
+      <div id="tpG" role="tabpanel" class="hidden">
+        <p class="lead small">Mettilo nella chat del gruppo: ognuno apre il link, tocca il proprio regalo e scopre il suo abbinamento.</p>
+        <div class="row">
+          <a class="btn wa" id="gWa" target="_blank" rel="noopener">Invia al gruppo</a>
+          <button type="button" class="btn ghost" id="gCopy">Copia messaggio</button>
+        </div>
+        <p class="note">Funziona sulla fiducia: chi vuole sbirciare può toccare il nome di un altro.</p>
+      </div>
+    </div>
+    <div class="dock row3">
+      <button id="btnReplay" class="btn ghost" type="button">Rivedi lo show</button>
+      <button id="btnRedo" class="btn ghost" type="button">Rifai</button>
+      <button id="btnEdit" class="btn ghost" type="button">Modifica</button>
+    </div>
+  </section>
+
+  <!-- LINK DI GRUPPO: chi sei? -->
+  <section class="panel center hidden" id="pPick" aria-labelledby="pickTitle">
+    <p class="eyebrow" id="pickEvent">Secret Santa</p>
+    <h2 id="pickTitle">Chi sei?</h2>
+    <p class="lead small">Tocca il <b>tuo</b> regalo sulla scena, oppure il tuo nome qui sotto.</p>
+    <ul id="pickChips" class="chips center"></ul>
+    <div id="pickConfirm" class="confirm hidden">
+      <p>Confermi di essere <b id="pickWho"></b>?</p>
+      <div class="row">
+        <button id="pickYes" class="btn cta" type="button">Sì, sono io</button>
+        <button id="pickNo" class="btn ghost" type="button">No</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BIGLIETTO PERSONALE: scarta il regalo -->
+  <section class="panel center hidden" id="pRev" aria-labelledby="revHello">
+    <p class="eyebrow" id="revEvent">Secret Santa</p>
+    <h2 id="revHello">Ciao</h2>
+    <div id="revWait">
+      <p class="lead small">Hai un regalo segreto. Toccalo per aprirlo!</p>
+      <button id="btnOpen" class="btn cta" type="button" disabled>Apri il regalo</button>
+    </div>
+    <div id="revDone" class="hidden">
+      <p class="lead small">Quest'anno fai il regalo a</p>
+      <p class="bigname" id="revName"></p>
+      <div class="facts" id="revFacts"></div>
+      <p class="note">Tienilo per te: è un segreto.</p>
+      <div class="row">
+        <button id="btnHide" class="btn ghost" type="button">Nascondi</button>
+        <a id="btnOwn" class="btn ghost" href="./">Crea il tuo</a>
+      </div>
+      <button id="btnNotMe" class="linkbtn hidden" type="button">Non sei tu? Scegli un altro nome</button>
+    </div>
+  </section>
+</main>
+
+<button id="btnSound" class="fab" type="button" aria-label="Attiva o disattiva l'audio" aria-pressed="false">
+  <svg id="icOn" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+  <svg id="icOff" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6m0-6 6 6"/></svg>
+</button>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<noscript><p style="position:fixed;inset:auto 1rem 1rem;color:#fff">Serve JavaScript per far funzionare il Secret Santa.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

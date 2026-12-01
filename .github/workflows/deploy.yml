@@ -1,0 +1,31 @@
+# Pubblica il sito su Hostinger via FTP ad ogni push su main.
+# Si attiva solo se nei Secrets del repo c'è FTP_SERVER (vedi README).
+name: Deploy su Hostinger
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy via FTP
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ secrets.FTP_DIR || '/' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            README.md
+            .github/**
+      - name: Secrets FTP non configurati
+        if: env.FTP_SERVER == ''
+        run: echo "Nessun deploy FTP - aggiungi FTP_SERVER, FTP_USERNAME, FTP_PASSWORD nei Secrets del repo."
